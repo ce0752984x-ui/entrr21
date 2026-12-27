@@ -19,7 +19,7 @@ const cfg={apiKey:"AIzaSyAIOUdfhBoYcdH2-IeS-xS3YbJ23e4etv8",authDomain:"ent21-94
 const app=initializeApp(cfg),auth=A.getAuth(app),db=F.getFirestore(app);
 const $=i=>document.getElementById(i), val=i=>$(i).value.trim();
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
-const mail=id=>id.toLowerCase()+'@educ75.local';
+const mail=id=>id.includes('@')?id.toLowerCase():id.toLowerCase()+'@educ75.local';
 let moi, page='Accueil', panne=null;
 const staff=()=>['professeur','direction','admin'].includes(moi.role);
 const tout=async(...p)=>(await F.getDocs(F.collection(db,...p))).docs.map(d=>({uid:d.id,...d.data()}));
