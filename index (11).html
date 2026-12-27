@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Educ75 • Espace Numérique de Travail</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="entete"><span class="logo">RF</span><div><strong>Collège Educ75</strong><br><span id="qui">Espace numérique de travail</span></div><button class="btn secondaire" id="sortir" hidden>Se déconnecter</button></header>
+<nav id="menu" hidden></nav>
+<main id="page"><p>Chargement…</p></main>
+<footer>Liberté · Égalité · Fraternité</footer>
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
+import * as A from "https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js";
+import * as F from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
+const cfg={apiKey:"AIzaSyAIOUdfhBoYcdH2-IeS-xS3YbJ23e4etv8",authDomain:"ent21-948d0.firebaseapp.com",projectId:"ent21-948d0",storageBucket:"ent21-948d0.firebasestorage.app",messagingSenderId:"463180208724",appId:"1:463180208724:web:cbc5e7c8a30983be2debc1"};
+const app=initializeApp(cfg),auth=A.getAuth(app),db=F.getFirestore(app);
+const $=i=>document.getElementById(i), val=i=>$(i).value.trim();
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const mail=id=>id.toLowerCase()+'@educ75.local';
+let moi, page='Accueil', panne=null;
+const staff=()=>['professeur','direction','admin'].includes(moi.role);
+const tout=async(...p)=>(await F.getDocs(F.collection(db,...p))).docs.map(d=>({uid:d.id,...d.data()}));
+const info=(t,u)=>`<div class="info ${u?'urgent':''}"><p>${esc(t)}</p></div>`;
+const champ=([k,l,t])=>`<label for="c-${k}">${l}</label>`+(t==='long'?`<textarea id="c-${k}" rows="4"></textarea>`:Array.isArray(t)?`<select id="c-${k}">${t.map(o=>`<option>${esc(o)}</option>`).join('')}</select>`:`<input id="c-${k}" type="${t||'text'}">`);
+const formulaire=(champs,bouton)=>`<article class="carte">${champs.map(champ).join('')}<button class="btn" id="ok">${bouton}</button></article>`;
+const lireChamps=champs=>Object.fromEntries(champs.map(([k])=>[k,val('c-'+k)]));
+async function essayer(f){try{await f()}catch(e){console.error(e);alert('Action impossible : '+(e.code||e.message))}}
+const clic=(sel,f)=>document.querySelectorAll(sel).forEach(b=>b.onclick=()=>essayer(()=>f(b.dataset.id)));
+
+const RUBRIQUES={
+  Actualités:{col:'posts',champs:[['titre','Titre'],['type','Type',['Information','Urgent']],['texte','Texte','long']]},
+  Devoirs:{col:'devoirs',champs:[['titre','Travail à faire'],['matiere','Matière'],['classe','Classe (ex : 5ème A)'],['date','Pour le','date']]},
+  Agenda:{col:'agenda',champs:[['titre','Événement'],['date','Date','date'],['texte','Détails','long']]},
+  Ressources:{col:'ressources',champs:[['titre','Titre'],['matiere','Matière'],['lien','Lien (https://…)','url']]}
+};
+const carte=(d,suppr)=>`<article class="carte ${d.type==='Urgent'?'urgent':''}"><span class="badge">${esc(d.type||d.matiere||d.date||'Info')}</span><h2>${esc(d.titre)}</h2>${d.classe?`<p>${esc(d.classe)}</p>`:''}${d.date?`<p>${esc(d.date.split('-').reverse().join('/'))}</p>`:''}<p class="texte">${esc(d.texte)}</p>${String(d.lien).startsWith('https://')?`<p><a href="${esc(d.lien)}" target="_blank" rel="noopener">Ouvrir</a></p>`:''}${suppr?`<button class="btn secondaire suppr" data-id="${d.uid}">Supprimer</button>`:''}</article>`;
+async function contenus(nom){
+  let l=await tout(RUBRIQUES[nom].col);
+  if(nom==='Devoirs'&&moi.role==='eleve')l=l.filter(d=>d.classe===moi.classe);
+  if(nom==='Devoirs'||nom==='Agenda'){const j=new Date().toLocaleDateString('sv-SE');return l.filter(d=>d.date>=j).sort((a,b)=>a.date.localeCompare(b.date));}
+  return l.sort((a,b)=>(b.cree||0)-(a.cree||0));
+}
+
+const PAGES={
+  async Accueil(){
+    const [actus,devoirs,agenda]=await Promise.all(['Actualités','Devoirs','Agenda'].map(contenus));
+    const bloc=(t,l)=>`<h2>${t}</h2>${l.slice(0,3).map(d=>carte(d)).join('')||'<p>Rien pour le moment.</p>'}`;
+    return [actus.filter(a=>a.type==='Urgent'&&Date.now()-a.cree<3*864e5).map(a=>info(a.titre,true)).join('')+bloc('Devoirs à venir',devoirs)+bloc('Agenda',agenda)+bloc('Actualités',actus)];
+  },
+  async Messages(){
+    const q=c=>F.getDocs(F.query(F.collection(db,'mails'),F.where(c,'==',moi.uid)));
+    const [r,e,gens]=await Promise.all([q('to'),q('from'),tout('users')]);
+    const l=[...new Map([...r.docs,...e.docs].map(d=>[d.id,{uid:d.id,...d.data()}])).values()].sort((a,b)=>b.cree-a.cree);
+    const nom=u=>{const p=gens.find(g=>g.uid===u);return p?p.prenom+' '+p.nom:'Compte inconnu'};
+    const champs=[['to','Destinataire',gens.filter(g=>g.uid!==moi.uid&&g.actif!==false).map(g=>g.id)],['titre','Objet'],['texte','Message','long']];
+    return [formulaire(champs,'Envoyer')+l.map(m=>`<article class="carte"><span class="badge">${m.from===moi.uid?'Envoyé à '+esc(nom(m.to)):'Reçu de '+esc(nom(m.from))}</span><h2>${esc(m.titre)}</h2><p class="texte">${esc(m.texte)}</p><button class="btn secondaire suppr" data-id="${m.uid}">Supprimer</button></article>`).join(''),()=>{
+      $('ok').onclick=()=>essayer(async()=>{const d=lireChamps(champs),p=gens.find(g=>g.id===d.to);if(!p||!d.titre||!d.texte)return alert('Remplissez tous les champs.');await F.addDoc(F.collection(db,'mails'),{...d,to:p.uid,from:moi.uid,cree:Date.now()});afficher()});
+      clic('.suppr',async id=>{if(confirm('Supprimer ce message pour les deux personnes ?')){await F.deleteDoc(F.doc(db,'mails',id));afficher()}});
+    }];
+  },
+  async Sondages(){
+    const champs=[['titre','Question'],['choix','Réponses (une par ligne)','long']];
+    const l=await Promise.all((await tout('sondages')).map(async s=>({...s,votes:await tout('sondages',s.uid,'votes')})));
+    return [(staff()?formulaire(champs,'Publier le sondage'):'')+l.map(s=>{const deja=s.votes.some(v=>v.uid===moi.uid);return `<article class="carte"><h2>${esc(s.titre)}</h2>${s.choix.map((c,i)=>`<p><button class="btn secondaire vote" data-id="${s.uid}|${i}" ${deja?'disabled':''}>${esc(c)}</button> ${s.votes.filter(v=>v.choix===i).length} voix</p>`).join('')}${staff()?`<button class="btn secondaire suppr" data-id="${s.uid}">Supprimer</button>`:''}</article>`}).join(''),()=>{
+      if(staff())$('ok').onclick=()=>essayer(async()=>{const d=lireChamps(champs),choix=d.choix.split('\n').filter(Boolean);if(!d.titre||choix.length<2)return alert('Une question et deux réponses au minimum.');await F.addDoc(F.collection(db,'sondages'),{titre:d.titre,choix});afficher()});
+      clic('.vote',async id=>{const[s,i]=id.split('|');await F.setDoc(F.doc(db,'sondages',s,'votes',moi.uid),{choix:+i});afficher()});
+      clic('.suppr',async id=>{if(confirm('Supprimer ?')){await F.deleteDoc(F.doc(db,'sondages',id));afficher()}});
+    }];
+  },
+  async Annuaire(){
+    const l=await tout('users');
+    return [`<table><tr><th>Nom</th><th>Rôle</th><th>Classe</th></tr>${l.filter(p=>p.actif!==false).map(p=>`<tr><td>${esc(p.prenom+' '+p.nom)}</td><td>${esc(p.role)}</td><td>${esc(p.classe)}</td></tr>`).join('')}</table>`];
+  },
+  async Comptes(){
+    const champs=[['id','Identifiant'],['mdp','Mot de passe (8 caractères minimum)','password'],['prenom','Prénom'],['nom','Nom'],['role','Rôle',['eleve','parent','professeur','direction','admin']],['classe','Classe']];
+    const l=await tout('users');
+    return [formulaire(champs,'Créer le compte')+l.map(p=>`<article class="carte"><h2>${esc(p.id)}</h2><p>${esc(p.role)} ${esc(p.classe)} ${p.actif===false?'(désactivé)':''}</p>${p.uid===moi.uid?'':`<button class="btn secondaire actif" data-id="${p.uid}">${p.actif===false?'Réactiver':'Désactiver'}</button>`}</article>`).join(''),()=>{
+      $('ok').onclick=()=>essayer(async()=>{const {mdp,...d}=lireChamps(champs);if(!/^[a-z0-9._-]+$/i.test(d.id)||mdp.length<8)return alert('Identifiant ou mot de passe invalide.');
+        const a2=A.getAuth(initializeApp(cfg,'c'+Date.now()));await A.setPersistence(a2,A.inMemoryPersistence);
+        const {user}=await A.createUserWithEmailAndPassword(a2,mail(d.id),mdp);await F.setDoc(F.doc(db,'users',user.uid),{...d,id:d.id.toLowerCase(),actif:true});await A.signOut(a2);afficher()});
+      clic('.actif',async id=>{await F.updateDoc(F.doc(db,'users',id),{actif:l.find(p=>p.uid===id).actif===false});afficher()});
+    }];
+  },
+  async Maintenance(){
+    return [info(panne?'Le site est fermé.':'Le site est ouvert.',!!panne)+formulaire([['texte','Message affiché','long']],panne?'Rouvrir le site':'Fermer le site'),()=>{
+      $('ok').onclick=()=>essayer(async()=>{await F.setDoc(F.doc(db,'maintenance','main'),{active:!panne,message:val('c-texte')||'Maintenance en cours.'});afficher()});
+    }];
+  }
+};
+for(const [nom,r] of Object.entries(RUBRIQUES))PAGES[nom]=async()=>{
+  const l=await contenus(nom);
+  return [(staff()?formulaire(r.champs,'Publier'):'')+(l.map(d=>carte(d,staff())).join('')||'<p>Rien pour le moment.</p>'),()=>{
+    if(staff())$('ok').onclick=()=>essayer(async()=>{const d=lireChamps(r.champs);if(!d.titre||('date' in d&&!d.date))return alert('Titre et date obligatoires.');await F.addDoc(F.collection(db,r.col),{...d,cree:Date.now()});afficher()});
+    clic('.suppr',async id=>{if(confirm('Supprimer ?')){await F.deleteDoc(F.doc(db,r.col,id));afficher()}});
+  }];
+};
+
+async function afficher(){
+  const demande=page;
+  try{
+    const m=await F.getDoc(F.doc(db,'maintenance','main'));
+    panne=m.data()?.active?m.data().message:null;
+    const noms=['Accueil','Messages',...Object.keys(RUBRIQUES),'Sondages','Annuaire',...(moi.role==='admin'?['Comptes','Maintenance']:[])];
+    $('menu').hidden=false;
+    $('menu').innerHTML=noms.map(n=>`<button class="btn ${n===page?'':'secondaire'}">${n}</button>`).join('');
+    [...$('menu').children].forEach(b=>b.onclick=()=>{page=b.textContent;afficher()});
+    if(panne&&moi.role!=='admin'){$('menu').hidden=true;$('page').innerHTML=info(panne,true);return;}
+    const [html,brancher]=await PAGES[demande]();
+    if(demande!==page||!moi)return;
+    $('page').innerHTML=`<h1>${demande}</h1>${html}`;
+    brancher?.();
+  }catch(e){console.error(e);$('page').innerHTML=info('Erreur : '+(e.code||e.message),true);}
+}
+
+function connexion(message){
+  $('menu').hidden=$('sortir').hidden=true;$('qui').textContent='Espace numérique de travail';
+  $('page').innerHTML=`<h1>Connexion</h1>${message?info(message,true):''}`+formulaire([['id','Identifiant'],['mdp','Mot de passe','password']],'Se connecter');
+  $('ok').onclick=async()=>{try{await A.signInWithEmailAndPassword(auth,mail(val('c-id')),$('c-mdp').value)}catch(e){connexion('Connexion refusée : '+e.code)}};
+}
+$('sortir').onclick=()=>A.signOut(auth);
+let refus='';
+A.onAuthStateChanged(auth,async u=>{
+  if(!u){moi=null;page='Accueil';connexion(refus);refus='';return;}
+  try{
+    const ref=F.doc(db,'users',u.uid);let p=await F.getDoc(ref);
+    if(!p.exists()&&u.uid==='ovroJcZLlUPHHX8061geKDIxq9C2'){await F.setDoc(ref,{id:'admin',prenom:'Admin',nom:'Educ75',role:'admin',classe:'',actif:true});p=await F.getDoc(ref);}
+    if(!p.exists()||p.data().actif===false)throw new Error('Compte sans fiche ou désactivé.');
+    moi={uid:u.uid,...p.data()};
+    $('qui').textContent=moi.prenom+' '+moi.nom+' · '+moi.role;$('sortir').hidden=false;
+    afficher();
+  }catch(e){refus=e.code||e.message;A.signOut(auth);}
+});
+</script>
+</body>
+</html>
