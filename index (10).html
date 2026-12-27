@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Educ75 • Espace Numérique de Travail</title>
+<link rel="stylesheet" href="style.css">
+<script type="module">
+  import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
+  import { getAuth, signInWithEmailAndPassword, onAuthStateChanged, signOut, createUserWithEmailAndPassword } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js";
+  import { getFirestore, doc, getDoc, setDoc, updateDoc, collection, getDocs, addDoc, deleteDoc, query, where, orderBy, onSnapshot, serverTimestamp, increment } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
+  const app = initializeApp({
+    apiKey: "AIzaSyAfRVS5wP-P73VN2MCrnM5oXuTZJnFsPw4",
+    authDomain: "educonnect-inscriptions.firebaseapp.com",
+    projectId: "educonnect-inscriptions",
+    storageBucket: "educonnect-inscriptions.firebasestorage.app",
+    messagingSenderId: "758230195325",
+    appId: "1:758230195325:web:ecfa1acc86374173c36514"
+  });
+  const auth = getAuth(app);
+  const db = getFirestore(app);
+  Object.assign(window, {
+    fb: { app, auth, db }, fbAuth: auth, fbDb: db,
+    fbSignIn: signInWithEmailAndPassword, fbSignOut: signOut,
+    fbCreateUser: createUserWithEmailAndPassword, fbOnAuth: onAuthStateChanged,
+    fdb: { doc, getDoc, setDoc, updateDoc, collection, getDocs, addDoc, deleteDoc, query, where, orderBy, onSnapshot, serverTimestamp, increment }
+  });
+</script>
+</head>
+<body>
+<div id="login-screen">
+  <div class="login-card">
+    <div class="login-logo"><h1>Educ75</h1></div>
+    <p class="login-subtitle">Espace Numérique de Travail • Collège</p>
+    <div id="login-error" class="login-error"></div>
+    <div id="login-maintenance-notice" class="login-error hidden"></div>
+    <form class="login-form" id="login-form">
+      <label for="login-id">Identifiant</label>
+      <input type="text" id="login-id" required autocomplete="username">
+      <label for="login-password">Mot de passe</label>
+      <input type="password" id="login-password" required autocomplete="current-password">
+      <button type="submit" class="btn btn-primary w-full" id="login-submit">Se connecter</button>
+    </form>
+    <p class="text-xs text-muted mt-3">Les comptes sont créés par l’administrateur.</p>
+  </div>
+</div>
+
+<div id="app-screen">
+  <aside class="sidebar" id="sidebar">
+    <div class="sidebar-header" id="sidebar-header"><strong>Educ75</strong></div>
+    <nav class="sidebar-nav" id="sidebar-nav"></nav>
+    <div class="sidebar-footer">Educ75 V3.0 • <span id="sidebar-role-label">…</span> <span id="sidebar-maintenance" class="hidden">Maintenance</span></div>
+  </aside>
+  <div class="main-wrapper">
+    <header class="topbar">
+      <button class="mobile-toggle" id="mobile-toggle" aria-label="Menu">☰</button>
+      <div class="global-search"><input type="text" placeholder="Rechercher un contact" id="global-search-input"></div>
+      <div class="topbar-actions">
+        <button class="icon-btn" id="notifications-btn">Alertes<span class="badge-dot" id="notif-dot"></span></button>
+        <div class="user-menu" id="user-menu">
+          <div class="user-avatar" id="user-avatar">?</div>
+          <div class="user-info"><span id="user-name">…</span><span id="user-role">…</span></div>
+        </div>
+      </div>
+    </header>
+    <main class="content-area" id="content-area"></main>
+  </div>
+</div>
+
+<div class="modal-overlay" id="modal-overlay">
+  <div class="modal" id="modal">
+    <div class="modal-header"><h3 id="modal-title">Titre</h3><button class="modal-close" id="modal-close" aria-label="Fermer">✕</button></div>
+    <div class="modal-body" id="modal-body"></div>
+    <div class="modal-footer" id="modal-footer"></div>
+  </div>
+</div>
+<div class="toast-container" id="toast-container"></div>
+
+<script src="app.js"></script>
+<script src="ajouts.js"></script>
+</body>
+</html>
