@@ -104,3 +104,92 @@
   };
   document.body.insertAdjacentHTML('beforeend', '<footer>Liberté · Égalité · Fraternité</footer>');
 })();
+
+/* Agenda, messagerie, comptes, sondages et menu */
+(() => {
+  const equipe = () => ['professeur','cpe','direction','admin'].includes(state.currentRole);
+  const envelopper = (nom, apres) => {
+    const avant = window[nom];
+    window[nom] = (...a) => { const r = avant(...a); apres(...a); return r; };
+  };
+
+  // Agenda : visibilité respectée
+  const lire = window.fsGet;
+  window.fsGet = async col => {
+    const l = await lire(col);
+    if (col !== 'agenda') return l;
+    const moi = state.currentProfile || {};
+    return l.filter(e => e.auteur === moi.id || ['direction','admin'].includes(state.currentRole)
+      || (e.visibility === 'Professeurs' ? state.currentRole === 'professeur'
+        : e.visibility === 'Ma classe' ? !!e.classe && e.classe === moi.classe : true))
+      .sort((a, b) => (a.date || '').localeCompare(b.date || ''));
+  };
+  const ajouter = window.fsAdd;
+  window.fsAdd = (col, d) => ajouter(col, col !== 'agenda' ? d
+    : { ...d, auteur: state.currentProfile.id, classe: state.currentProfile.classe || '' });
+  // Seule l'équipe du collège ajoute ou supprime un événement
+  envelopper('renderAgenda', () => {
+    if (!equipe()) document.querySelectorAll('#add-event-btn,[data-del-event]').forEach(b => b.remove());
+  });
+
+  // Messagerie : réglages interne / externe appliqués
+  document.addEventListener('click', ev => {
+    if (!ev.target.closest('#send-btn')) return;
+    const r = state.msgSettings || {};
+    const refuse = [...document.querySelectorAll('[data-remove-chip]')].some(c => {
+      const a = state.cached.accounts.find(x => x.id === c.dataset.removeChip);
+      return a && (a.type === 'externe' ? !r.allowExternal : r.allowInternal === false);
+    });
+    if (refuse) { ev.stopPropagation(); showToast('Un destinataire n’est pas autorisé.', 'error'); }
+  }, true);
+  // Modèles de message
+  document.addEventListener('change', ev => {
+    if (ev.target.id !== 'template-select') return;
+    const t = (state.msgSettings.templates || []).find(x => String(x.id) === ev.target.value);
+    if (!t) return;
+    document.getElementById('msg-subject').value = t.subject || t.name || '';
+    document.querySelector('.rte-editor').textContent = t.body || t.content || '';
+  });
+
+  // Comptes : désactiver et réactiver
+  envelopper('openAccountFiche', id => {
+    const a = state.cached.accounts.find(x => x._id === id);
+    if (!a || !canManageRole(a.role) || a.id === state.currentProfile.id) return;
+    const b = document.createElement('button');
+    b.className = 'btn btn-outline';
+    b.textContent = a.active === false ? 'Réactiver' : 'Désactiver';
+    b.onclick = async () => {
+      const active = a.active === false;
+      await fsSet('accounts', id, { active });
+      a.active = active;
+      logAction(active ? 'ACC_ENABLE' : 'ACC_DISABLE', a.id);
+      closeModal(); openAccountsManager();
+    };
+    document.getElementById('modal-footer').prepend(b);
+  });
+
+  // Sondages : fermer et rouvrir (auteur ou direction)
+  envelopper('renderSondages', () => {
+    document.querySelectorAll('[data-results-survey]').forEach(r => {
+      const s = state.cached.surveys.find(x => x._id === r.dataset.resultsSurvey);
+      if (!s || (s.author !== state.currentProfile.id && !hasRank('direction'))) return;
+      const b = document.createElement('button');
+      b.className = 'btn btn-sm btn-outline';
+      b.textContent = s.open ? 'Fermer le sondage' : 'Rouvrir';
+      b.onclick = async () => {
+        await fsSet('surveys', s._id, { open: !s.open });
+        s.open = !s.open; renderSondages();
+      };
+      r.after(' ', b);
+    });
+  });
+
+  // Modules bloqués : retirés du menu
+  const menu = window.updateSidebar;
+  window.updateSidebar = async () => {
+    await menu();
+    if (state.currentRole === 'admin') return;
+    (state.cached.maintenance.blockedModules || []).forEach(m =>
+      document.querySelector(`.nav-item[data-page="${m}"]`)?.remove());
+  };
+})();
